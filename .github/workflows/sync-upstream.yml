@@ -55,7 +55,19 @@ jobs:
           # Use -X ours to keep our version for any conflicts.
           git merge --no-edit -X ours upstream/main || {
             echo "Merge had conflicts, resolving with -X ours strategy..."
-            git checkout --ours .
+            # -X ours cannot auto-resolve modify/delete conflicts: a path we
+            # deleted and upstream modified is left as an unmerged stage.
+            # `git checkout --ours .` then fails with "does not have our
+            # version". Resolve each unmerged path ourselves: keep ours when
+            # we have it, otherwise drop the upstream copy.
+            git diff --name-only --diff-filter=U > /tmp/unmerged.txt
+            while IFS= read -r f; do
+              if git cat-file -e "HEAD:$f" 2>/dev/null; then
+                git checkout --ours -- "$f"
+              else
+                git rm -f -- "$f"
+              fi
+            done < /tmp/unmerged.txt
             git add -A
             git commit --no-edit
           }
