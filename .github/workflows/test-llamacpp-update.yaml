@@ -8,7 +8,6 @@ on:
   pull_request:
     paths:
       - 'LLAMA_CPP_VERSION'
-      - 'llama/server/CMakePresets.json'
 
 permissions:
   contents: read
@@ -101,6 +100,9 @@ jobs:
           - arch: arm64
             target: publish-llama-server-cuda_v13
             payload: cuda_v13
+          - arch: arm64
+            target: publish-llama-server-cuda_jetpack5
+            payload: cuda_jetpack5
           - arch: arm64
             target: publish-llama-server-cuda_jetpack6
             payload: cuda_jetpack6
@@ -209,9 +211,9 @@ jobs:
             copy_payload vulkan
             copy_payload rocm_v7_2
           else
+            copy_payload cuda_jetpack5
             copy_payload cuda_jetpack6
           fi
-          cmake -DLICENSE_DIR="${dest}/licenses" -DOUTPUT_DIR="${dest}/lib/ollama" -P cmake/generate_licenses.cmake
 
           ./scripts/deduplicate_cuda_libs.sh "${dest}"
       - name: Verify Linux build payloads
@@ -221,9 +223,7 @@ jobs:
           base="dist/linux-${{ matrix.arch }}"
           for payload in \
             "${base}/bin/ollama" \
-            "${base}/lib/ollama/cuda_v12/cuda.json" \
-            "${base}/lib/ollama/llama-server" \
-            "${base}/lib/ollama/LICENSES.txt"
+            "${base}/lib/ollama/llama-server"
           do
             [ -f "${payload}" ] || { echo "missing ${payload}"; exit 1; }
           done
@@ -235,7 +235,7 @@ jobs:
             case "${COMPONENT}" in
               bin/ollama*)              echo "${COMPONENT}" >>ollama-linux-${{ matrix.arch }}.tar.in ;;
               lib/ollama/*.so*)         echo "${COMPONENT}" >>ollama-linux-${{ matrix.arch }}.tar.in ;;
-              lib/ollama/llama-server*) echo "${COMPONENT}" >>ollama-linux-${{ matrix.arch }}.tar.in ;;
+              lib/ollama/llama-server*|lib/ollama/llama-quantize*) echo "${COMPONENT}" >>ollama-linux-${{ matrix.arch }}.tar.in ;;
               lib/ollama/cuda_v*)       echo "${COMPONENT}" >>ollama-linux-${{ matrix.arch }}.tar.in ;;
               lib/ollama/vulkan*)       echo "${COMPONENT}" >>ollama-linux-${{ matrix.arch }}.tar.in ;;
               lib/ollama/mlx*)          echo "${COMPONENT}" >>ollama-linux-${{ matrix.arch }}-mlx.tar.in ;;
@@ -276,6 +276,12 @@ jobs:
       - if: matrix.arch == 'arm64'
         uses: actions/upload-artifact@v4
         with:
+          name: ollama-linux-arm64-jetpack5.tar.zst
+          path: ollama-linux-arm64-jetpack5.tar.zst
+          compression-level: 0
+      - if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@v4
+        with:
           name: ollama-linux-arm64-jetpack6.tar.zst
           path: ollama-linux-arm64-jetpack6.tar.zst
           compression-level: 0
@@ -298,7 +304,6 @@ jobs:
             cuda-components:
               - '"cudart"'
               - '"nvcc"'
-              - '"nvml_dev"'
               - '"cublas"'
               - '"cublas_dev"'
             cuda-version: '12.8'
@@ -310,7 +315,6 @@ jobs:
             cuda-components:
               - '"cudart"'
               - '"nvcc"'
-              - '"nvml_dev"'
               - '"cublas"'
               - '"cublas_dev"'
               - '"crt"'
@@ -496,10 +500,10 @@ jobs:
             exit 1
           }
           $ErrorActionPreference='Stop'
-      - uses: actions/setup-node@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version-file: app/.nvmrc
-          package-manager-cache: false
+          node-version: "20"
       - name: Build Windows binaries and app launchers
         run: ./scripts/build_windows.ps1 ollama ollamaArm64 app appArm64
       - name: Verify Windows build payloads
@@ -557,7 +561,6 @@ jobs:
           set -euo pipefail
           for payload in \
             dist/windows-amd64/ollama.exe \
-            dist/windows-amd64/lib/ollama/cuda_v12/cuda.json \
             dist/windows-amd64/lib/ollama/llama-server.exe \
             dist/windows-arm64/ollama.exe \
             dist/windows-arm64/lib/ollama/llama-server.exe
@@ -577,8 +580,6 @@ jobs:
             dist/ollama-windows-amd64.zip \
             dist/ollama-windows-arm64.zip \
             dist/ollama-windows-amd64-rocm.zip \
-            dist/windows-amd64/lib/ollama/LICENSES.txt \
-            dist/windows-arm64/lib/ollama/LICENSES.txt \
             dist/OllamaSetup.exe \
             dist/install.ps1
           do

@@ -45,10 +45,6 @@ jobs:
       CGO_LDFLAGS: '-mmacosx-version-min=14.0 -O3'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: app/.nvmrc
-          package-manager-cache: false
       - name: Select Xcode 26.4.1
         shell: bash
         run: |
@@ -112,7 +108,6 @@ jobs:
             cuda-components:
               - '"cudart"'
               - '"nvcc"'
-              - '"nvml_dev"'
               - '"cublas"'
               - '"cublas_dev"'
             cuda-version: '12.8'
@@ -124,7 +119,6 @@ jobs:
             cuda-components:
               - '"cudart"'
               - '"nvcc"'
-              - '"nvml_dev"'
               - '"cublas"'
               - '"cublas_dev"'
               - '"crt"'
@@ -360,10 +354,10 @@ jobs:
             exit 1
           }
           $ErrorActionPreference='Stop'
-      - uses: actions/setup-node@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version-file: app/.nvmrc
-          package-manager-cache: false
+          node-version: "20"
       - run: |
           ./scripts/build_windows ollama ollamaArm64 app appArm64
       - name: Verify Windows build payloads
@@ -479,6 +473,8 @@ jobs:
           - arch: arm64
             target: llama-server-cuda_v13
           - arch: arm64
+            target: jetpack-5
+          - arch: arm64
             target: jetpack-6
     runs-on: ${{ matrix.arch == 'arm64' && 'linux-arm64' || 'linux' }}
     environment: release
@@ -555,7 +551,9 @@ jobs:
               type=registry,ref=ollama/release:cache-arm64-llama-server-cpu
               type=registry,ref=ollama/release:cache-arm64-llama-server-cuda_v12
               type=registry,ref=ollama/release:cache-arm64-llama-server-cuda_v13
+              type=registry,ref=ollama/release:cache-arm64-jetpack-5
               type=registry,ref=ollama/release:cache-arm64-jetpack-6
+              type=registry,ref=${{ vars.DOCKER_REPO }}:latest
           - os: linux
             arch: amd64
             archive-target: archive
@@ -574,6 +572,7 @@ jobs:
               type=registry,ref=ollama/release:cache-amd64-mlx
               type=registry,ref=ollama/release:cache-amd64-llama-server-rocm_v7_2
               type=registry,ref=ollama/release:cache-amd64-llama-server-vulkan
+              type=registry,ref=${{ vars.DOCKER_REPO }}:latest
           - os: linux
             arch: amd64
             suffix: '-rocm'
@@ -590,6 +589,7 @@ jobs:
             cache-from: |
               type=registry,ref=ollama/release:cache-amd64-llama-server-cpu
               type=registry,ref=ollama/release:cache-amd64-llama-server-rocm_v7_2
+              type=registry,ref=${{ vars.DOCKER_REPO }}:latest
     runs-on: ${{ matrix.arch == 'arm64' && format('{0}-{1}', matrix.os, matrix.arch) || matrix.os }}
     environment: release
     needs: [setup-environment, linux-depends]
@@ -611,10 +611,7 @@ jobs:
           sbom: false
           build-args: ${{ matrix.build-args }}
           outputs: type=image,name=${{ vars.DOCKER_REPO }},push-by-digest=true,name-canonical=true,push=true
-          # vars.DOCKER_REPO resolves empty inside strategy.matrix, so reference it at step level.
-          cache-from: |
-            type=registry,ref=${{ vars.DOCKER_REPO }}:latest
-            ${{ matrix.cache-from }}
+          cache-from: ${{ matrix.cache-from }}
           cache-to: type=inline
       - run: |
           mkdir -p ${{ matrix.os }}-${{ matrix.arch }}
@@ -645,8 +642,7 @@ jobs:
           base="dist/${{ matrix.os }}-${{ matrix.arch }}"
           for payload in \
             "$base/bin/ollama" \
-            "$base/lib/ollama/llama-server" \
-            "$base/lib/ollama/LICENSES.txt"
+            "$base/lib/ollama/llama-server"
           do
             [ -f "$payload" ] || { echo "missing $payload"; exit 1; }
           done
@@ -655,7 +651,7 @@ jobs:
             case "$COMPONENT" in
               bin/ollama*)               echo $COMPONENT >>ollama-${{ matrix.os }}-${{ matrix.arch }}.tar.in ;;
               lib/ollama/*.so*)          echo $COMPONENT >>ollama-${{ matrix.os }}-${{ matrix.arch }}.tar.in ;;
-              lib/ollama/llama-server*)  echo $COMPONENT >>ollama-${{ matrix.os }}-${{ matrix.arch }}.tar.in ;;
+              lib/ollama/llama-server*|lib/ollama/llama-quantize*)  echo $COMPONENT >>ollama-${{ matrix.os }}-${{ matrix.arch }}.tar.in ;;
               lib/ollama/cuda_v*)        echo $COMPONENT >>ollama-${{ matrix.os }}-${{ matrix.arch }}.tar.in ;;
               lib/ollama/vulkan*)        echo $COMPONENT >>ollama-${{ matrix.os }}-${{ matrix.arch }}.tar.in ;;
               lib/ollama/mlx*)           echo $COMPONENT >>ollama-${{ matrix.os }}-${{ matrix.arch }}-mlx.tar.in ;;
